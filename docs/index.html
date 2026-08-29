@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Caustic Lens Generator</title>
+<style>
+  :root { --bg:#f6f5f1; --panel:#fff; --ink:#1d1d1b; --muted:#6b6b66; --line:#e2e0d8; --accent:#c8551f; --ok:#2f7d4a; --warn:#b3261e; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color:var(--ink); background:var(--bg); }
+  header { padding:28px 32px 12px; max-width:1180px; margin:0 auto; }
+  h1 { margin:0 0 4px; font-size:26px; letter-spacing:-0.01em; }
+  header p { margin:0; color:var(--muted); max-width:70ch; }
+  header a { color:var(--accent); }
+  main { display:grid; grid-template-columns: 380px 1fr; gap:24px; max-width:1180px; margin:0 auto; padding:12px 32px 48px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:18px 20px; }
+  .panel h2 { margin:0 0 12px; font-size:15px; text-transform:uppercase; letter-spacing:0.08em; color:var(--muted); }
+  .drop { border:2px dashed var(--line); border-radius:8px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; }
+  .drop.over { border-color:var(--accent); color:var(--accent); }
+  .drop input { display:none; }
+  .previews { display:flex; gap:12px; margin-top:12px; }
+  .previews figure { margin:0; flex:1; }
+  .previews canvas { width:100%; aspect-ratio:1; background:#111; border-radius:6px; image-rendering:pixelated; display:block; }
+  .previews figcaption { font-size:12px; color:var(--muted); margin-top:4px; }
+  form { display:grid; grid-template-columns:1fr 1fr; gap:10px 14px; margin-top:14px; }
+  label { font-size:13px; color:var(--muted); display:flex; flex-direction:column; gap:3px; }
+  label.wide { grid-column:1 / -1; flex-direction:row; align-items:center; gap:8px; color:var(--ink); }
+  input[type=number], select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; color:var(--ink); }
+  button { font:inherit; font-weight:600; padding:10px 16px; border:0; border-radius:8px; background:var(--accent); color:#fff; cursor:pointer; }
+  button[disabled] { opacity:0.45; cursor:default; }
+  button.secondary { background:#eeece6; color:var(--ink); }
+  .actions { grid-column:1 / -1; display:flex; gap:10px; align-items:center; margin-top:6px; }
+  progress { width:100%; height:8px; accent-color:var(--accent); }
+  .status { font-size:13px; color:var(--muted); min-height:1.4em; }
+  pre.log { background:#1b1b1a; color:#d9d7cf; font:12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; padding:12px; border-radius:8px; height:220px; overflow:auto; margin:10px 0 0; white-space:pre-wrap; }
+  .result { display:grid; grid-template-columns: 1fr 1fr; gap:16px; }
+  @media (max-width: 1100px) { .result { grid-template-columns:1fr; } }
+  .result canvas { width:100%; aspect-ratio:1; background:#111; border-radius:6px; display:block; }
+  table.stats { border-collapse:collapse; width:100%; font-size:14px; }
+  table.stats td { padding:5px 0; border-bottom:1px solid var(--line); }
+  table.stats td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .badge.ok { background:#e4f2e8; color:var(--ok); } .badge.warn { background:#fbe6e4; color:var(--warn); }
+  .hint { font-size:13px; color:var(--muted); margin:10px 0 0; }
+  .hint code { background:#eeece6; padding:1px 5px; border-radius:4px; }
+  footer { max-width:1180px; margin:0 auto; padding:0 32px 32px; font-size:13px; color:var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Caustic Lens Generator</h1>
+  <p>Turns a grayscale image into a 3D-printable refractive lens that draws the image with sunlight
+     (Schwartzburg et al. 2014, <em>High-Contrast Computational Caustic Design</em>). Everything runs in your browser:
+     the optimal-transport and surface solvers are the original C++ compiled to WebAssembly. Nothing is uploaded.</p>
+</header>
+<main>
+  <section class="panel">
+    <h2>Target image</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" accept="image/*">
+      <span id="dropText">Drop an image here or click to choose</span>
+    </label>
+    <div class="previews">
+      <figure><canvas id="srcCanvas" width="256" height="256"></canvas><figcaption>input (centre-cropped to a square)</figcaption></figure>
+      <figure><canvas id="targetCanvas" width="256" height="256"></canvas><figcaption>light pattern the lens will draw</figcaption></figure>
+    </div>
+    <form id="params" onsubmit="return false">
+      <label class="wide"><input type="checkbox" id="invert"> Invert (make dark features bright)</label>
+      <label>Lens size (mm)<input type="number" id="lensSize" value="30" min="5" max="200" step="1"></label>
+      <label>Focal distance (mm)<input type="number" id="focalLength" value="60" min="5" max="1000" step="1"></label>
+      <label>Base thickness (mm)<input type="number" id="thickness" value="2" min="0.5" max="50" step="0.5"></label>
+      <label>Mesh resolution<select id="meshRes"><option>64</option><option selected>96</option><option>128</option></select></label>
+      <label>OT sites<select id="sites"><option>1000</option><option selected>2500</option><option>5000</option><option>10000</option></select></label>
+      <label>Image resolution<select id="resolution"><option>128</option><option selected>256</option></select></label>
+      <label>OT pyramid levels<select id="levels"><option selected>3</option><option>5</option></select></label>
+      <label>Stall acceptance (iters)<select id="stallIters"><option>0</option><option selected>300</option></select></label>
+      <div class="actions">
+        <button id="run" disabled>Generate lens</button>
+        <span class="status" id="status">Load an image to start.</span>
+      </div>
+    </form>
+    <progress id="progress" value="0" max="1" style="margin-top:12px"></progress>
+    <pre class="log" id="log"></pre>
+  </section>
+
+  <section class="panel">
+    <h2>Result</h2>
+    <div class="result">
+      <div>
+        <canvas id="reliefCanvas" width="256" height="256"></canvas>
+        <p class="hint">Lens relief height map (bright = thicker). Flat entry face on top, relief underneath; light enters the flat face.</p>
+      </div>
+      <div>
+        <table class="stats" id="stats"><tr><td colspan="2" style="color:var(--muted)">No lens generated yet.</td></tr></table>
+        <div class="actions" style="margin-top:14px">
+          <button id="download" disabled>Download OBJ</button>
+          <a id="simLink" class="hint" href="https://graysonnwu.github.io/caustic_live_demo/" target="_blank" rel="noopener">Open ray-tracing simulator ↗</a>
+        </div>
+        <p class="hint" id="simHint"></p>
+      </div>
+    </div>
+  </section>
+</main>
+<footer>
+  Source and build instructions: <a href="https://github.com/yunyi-zhu/caustic-photochromic">github.com/yunyi-zhu/caustic-photochromic</a>.
+  Solvers: <a href="https://github.com/MickaelSereno/Caustic-Design">Caustic-Design</a> (CGAL, liblbfgs, Ceres) compiled with Emscripten.
+  Expect 2–10 minutes per lens depending on the settings; the tab stays responsive because the work runs in a Web Worker.
+</footer>
+<script type="module" src="./app.js"></script>
+</body>
+</html>

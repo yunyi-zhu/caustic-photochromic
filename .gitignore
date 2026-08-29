@@ -1,0 +1,4 @@
+.DS_Store
+solver/third_party/
+solver/build*/
+solver/wasm_compat.h
