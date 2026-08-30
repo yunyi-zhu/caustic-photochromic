@@ -70,9 +70,9 @@
       <label>Lens size (mm)<input type="number" id="lensSize" value="30" min="5" max="200" step="1"></label>
       <label>Focal distance (mm)<input type="number" id="focalLength" value="60" min="5" max="1000" step="1"></label>
       <label>Base thickness (mm)<input type="number" id="thickness" value="2" min="0.5" max="50" step="0.5"></label>
-      <label>Mesh resolution<select id="meshRes"><option>64</option><option selected>96</option><option>128</option></select></label>
-      <label>OT sites<select id="sites"><option>1000</option><option selected>2500</option><option>5000</option><option>10000</option></select></label>
-      <label>Image resolution<select id="resolution"><option>128</option><option selected>256</option></select></label>
+      <label>Mesh resolution<select id="meshRes"><option value="64">64 (preview)</option><option value="96">96</option><option value="128" selected>128 (print)</option></select></label>
+      <label>OT sites<select id="sites"><option value="1000">1000 (preview, coarse)</option><option value="2500">2500 (faster, softer)</option><option value="5000" selected>5000 (recommended)</option><option value="10000">10000 (slow, sharpest)</option></select></label>
+      <label>Image resolution<select id="resolution"><option value="128">128 (preview)</option><option value="256" selected>256</option></select></label>
       <label>OT pyramid levels<select id="levels"><option selected>3</option><option>5</option></select></label>
       <label>Stall acceptance (iters)<select id="stallIters"><option>0</option><option selected>300</option></select></label>
       <div class="actions">
@@ -80,6 +80,9 @@
         <span class="status" id="status">Load an image to start.</span>
       </div>
     </form>
+    <p class="hint">Detail needs sites: the transport map can only resolve features larger than one site cell, so a pattern with
+       <em>n</em> lines across needs roughly (2<em>n</em>)² sites. 5000 sites / mesh 128 matches the desktop pipeline (≈8–12 min in the browser);
+       1000 sites / mesh 64 finishes in a minute but only reproduces coarse shapes.</p>
     <progress id="progress" value="0" max="1" style="margin-top:12px"></progress>
     <pre class="log" id="log"></pre>
   </section>
@@ -105,7 +108,7 @@
 <footer>
   Source and build instructions: <a href="https://github.com/yunyi-zhu/caustic-photochromic">github.com/yunyi-zhu/caustic-photochromic</a>.
   Solvers: <a href="https://github.com/MickaelSereno/Caustic-Design">Caustic-Design</a> (CGAL, liblbfgs, Ceres) compiled with Emscripten.
-  Expect 2–10 minutes per lens depending on the settings; the tab stays responsive because the work runs in a Web Worker.
+  Expect 1–12 minutes per lens depending on the settings (the natural-neighbour interpolation is single-threaded in WebAssembly); the tab stays responsive because the work runs in a Web Worker.
 </footer>
 <script type="module" src="./app.js"></script>
 </body>

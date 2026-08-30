@@ -49,8 +49,11 @@ the distance value to enter there.
 
 ## Notes and limits
 
-- Runtime in the browser is roughly 3x the native single-thread time: 2–10 minutes per lens depending on
-  the number of OT sites and the mesh resolution. The Worker keeps the page responsive.
+- Runtime in the browser is roughly 3x the native single-thread time: about 1 minute at 1000 sites / mesh 64 and
+  8–12 minutes at the recommended 5000 sites / mesh 128. The Worker keeps the page responsive.
+- Detail needs sites: a pattern with n lines across needs roughly (2n)^2 OT sites; at 1000 sites a fine maze comes out flat,
+  at 2500 blurry, at 5000 clean. Light-origin points outside the OT sites' convex hull fall back to an identity mapping
+  (previously they were aimed at the centre, which produced a shrunken caustic with a bright rim at low site counts).
 - Parallel light only (sunlight). Point-source and circular-lens modes of the desktop pipeline are not exposed yet.
 - Sparse targets (thin outlines on black) can leave a few "hidden" OT sites that block the strict
   convergence rule; the *stall acceptance* option accepts the solution once the gradient norm stops improving.

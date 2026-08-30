@@ -101,6 +101,20 @@ export function convertLensObj(objText, lensSizeMm) {
   };
 }
 
+/** Replace failed natural-neighbour rows ("0 0" or non-finite) with the light-origin position. */
+export function repairInterpolation(lightoriginText, interpText) {
+  const lo = lightoriginText.trim().split("\n"), it = interpText.trim().split("\n");
+  if (lo.length !== it.length) throw new Error(`lightorigin/interpolated row mismatch: ${lo.length} vs ${it.length}`);
+  let repaired = 0;
+  const out = it.map((line, i) => {
+    const v = line.trim().split(/\s+/).map(Number);
+    const bad = v.length < 2 || !v.every(Number.isFinite) || (v[0] === 0 && v[1] === 0);
+    if (!bad) return line;
+    repaired++; return lo[i].trim();
+  });
+  return { text: out.join("\n") + "\n", repaired };
+}
+
 // ---------- the pipeline ------------------------------------------------------
 /**
  * @param {ImageData} imageData
@@ -136,6 +150,12 @@ export async function generateLens(imageData, p, report) {
   // 4. interpolation
   const interp = await runCli(createCausticOt, ["interp", "--image", "/w/target.pgm", "--dat", "/w/sites.dat", "--weights", "/w/sites.weights", "--points", "/w/lightorigin.dat", "--out", "/w/interpolated.dat"],
     { "target.pgm": target, "sites.dat": ot["sites.dat"], "sites.weights": ot["sites.weights"], "lightorigin.dat": lo["lightorigin.dat"] }, ["interpolated.dat"], l => { if (!/^\s*$/.test(l)) log("interp", l); });
+  // Light-origin points outside the convex hull of the OT sites get no natural neighbours and come
+  // back as "0 0" (aimed at the centre); give them an identity mapping instead (ray passes straight
+  // through). Only the outermost mesh ring is affected, and only when the site count is low.
+  const fixed = repairInterpolation(txt(lo["lightorigin.dat"]), txt(interp["interpolated.dat"]));
+  interp["interpolated.dat"] = new TextEncoder().encode(fixed.text);
+  if (fixed.repaired) log("interp", `${fixed.repaired} light-origin points outside the OT hull -> identity mapping`);
   report({ stage: "interp", progress: 0.68 });
 
   // 5. surface optimization (focal measured from the exit face; model units: lens half-width = 1)
